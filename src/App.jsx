@@ -1,4 +1,4 @@
-
+import CustomerMenu from "./pages/CustomerMenu";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import AdminDashboard from "./pages/AdminDashboard";
 import {
@@ -427,6 +427,7 @@ function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/menu" element={<CustomerMenu />} />
       </Routes>
     </BrowserRouter>
   );
