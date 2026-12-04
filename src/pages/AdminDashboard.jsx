@@ -6,46 +6,55 @@ import {
   Utensils,
   Users,
   CalendarDays,
-  Search,
   Bell,
   Menu,
   Clock,
-  TrendingUp
+  TrendingUp,
+  RefreshCw
 } from "lucide-react";
 import "./AdminDashboard.css";
 
+// Sample orders
 const initialOrders = [
   {
     id: "ORD-101",
     customer: "Aarav",
+    phone: "Not provided",
     item: "Cappuccino",
     amount: 180,
+    createdAt: "Sample order",
     status: "New"
   },
   {
     id: "ORD-102",
     customer: "Priya",
+    phone: "Not provided",
     item: "Veg Sandwich",
     amount: 150,
+    createdAt: "Sample order",
     status: "Preparing"
   },
   {
     id: "ORD-103",
     customer: "Rahul",
+    phone: "Not provided",
     item: "Cold Coffee",
     amount: 160,
+    createdAt: "Sample order",
     status: "Completed"
   },
   {
     id: "ORD-104",
     customer: "Ananya",
+    phone: "Not provided",
     item: "Chocolate Cake",
     amount: 220,
+    createdAt: "Sample order",
     status: "New"
   }
 ];
 
-// Read customer orders saved by the menu page.
+// Load customer orders from browser storage
 function getCustomerOrders() {
   try {
     const saved = JSON.parse(
@@ -57,7 +66,8 @@ function getCustomerOrders() {
     return saved.map((order) => ({
       id: order.id,
       customer: order.customer || "Customer",
-      phone: order.phone || "",
+      phone: order.phone || "Not provided",
+      createdAt: order.createdAt || "Date unavailable",
       item: Array.isArray(order.items)
         ? order.items
             .map((item) => {
@@ -76,6 +86,7 @@ function getCustomerOrders() {
   }
 }
 
+// Sample menu
 const menuItems = [
   { name: "Cappuccino", category: "Coffee", price: "₹180" },
   { name: "Cold Coffee", category: "Coffee", price: "₹160" },
@@ -83,6 +94,7 @@ const menuItems = [
   { name: "Chocolate Cake", category: "Dessert", price: "₹220" }
 ];
 
+// Sample customers
 const customers = [
   { name: "Aarav", email: "aarav@example.com", orders: 5 },
   { name: "Priya", email: "priya@example.com", orders: 3 },
@@ -90,6 +102,7 @@ const customers = [
   { name: "Ananya", email: "ananya@example.com", orders: 2 }
 ];
 
+// Sample bookings
 const bookings = [
   { name: "Meera", date: "Today, 6:00 PM", guests: 4, status: "Confirmed" },
   { name: "Kiran", date: "Today, 7:30 PM", guests: 2, status: "Pending" },
@@ -115,7 +128,15 @@ function AdminDashboard() {
   const [searchTerm, setSearchTerm] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Update order status and save customer order changes.
+  // Refresh orders from browser storage
+  function refreshOrders() {
+    setOrders([
+      ...getCustomerOrders(),
+      ...initialOrders
+    ]);
+  }
+
+  // Update order status
   function updateOrder(id, status) {
     setOrders((current) =>
       current.map((order) =>
@@ -132,18 +153,23 @@ function AdminDashboard() {
         order.id === id ? { ...order, status } : order
       );
 
-      localStorage.setItem("digicafe-orders", JSON.stringify(updated));
+      localStorage.setItem(
+        "digicafe-orders",
+        JSON.stringify(updated)
+      );
     } catch (error) {
       console.error("Unable to update order:", error);
     }
   }
 
+  // Search orders
   const filteredOrders = orders.filter((order) =>
-    `${order.id} ${order.customer} ${order.item}`
+    `${order.id} ${order.customer} ${order.phone} ${order.item}`
       .toLowerCase()
       .includes(searchTerm.toLowerCase())
   );
 
+  // Orders page
   function renderOrders() {
     return (
       <div className="admin-panel">
@@ -153,12 +179,21 @@ function AdminDashboard() {
             <p>View and manage café orders.</p>
           </div>
 
-          <input
-            className="admin-search"
-            placeholder="Search orders..."
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-          />
+          <div className="order-actions">
+            <input
+              className="admin-search"
+              placeholder="Search orders..."
+              value={searchTerm}
+              onChange={(event) =>
+                setSearchTerm(event.target.value)
+              }
+            />
+
+            <button onClick={refreshOrders}>
+              <RefreshCw size={16} />
+              Refresh Orders
+            </button>
+          </div>
         </div>
 
         <div className="admin-table-wrap">
@@ -167,10 +202,12 @@ function AdminDashboard() {
               <tr>
                 <th>Order ID</th>
                 <th>Customer</th>
+                <th>Phone</th>
                 <th>Item</th>
                 <th>Amount</th>
+                <th>Date and Time</th>
                 <th>Status</th>
-                <th>Update status</th>
+                <th>Update Status</th>
               </tr>
             </thead>
 
@@ -179,8 +216,10 @@ function AdminDashboard() {
                 <tr key={order.id}>
                   <td>{order.id}</td>
                   <td>{order.customer}</td>
+                  <td>{order.phone}</td>
                   <td>{order.item}</td>
                   <td>₹{order.amount}</td>
+                  <td>{order.createdAt}</td>
 
                   <td>
                     <span
@@ -208,7 +247,9 @@ function AdminDashboard() {
 
               {filteredOrders.length === 0 && (
                 <tr>
-                  <td colSpan="6">No matching orders found.</td>
+                  <td colSpan="8">
+                    No matching orders found.
+                  </td>
                 </tr>
               )}
             </tbody>
@@ -218,6 +259,7 @@ function AdminDashboard() {
     );
   }
 
+  // Main dashboard content
   function renderContent() {
     if (activePage === "Orders") {
       return renderOrders();
@@ -264,7 +306,7 @@ function AdminDashboard() {
                 <tr>
                   <th>Name</th>
                   <th>Email</th>
-                  <th>Total orders</th>
+                  <th>Total Orders</th>
                 </tr>
               </thead>
 
@@ -298,7 +340,7 @@ function AdminDashboard() {
               <thead>
                 <tr>
                   <th>Customer</th>
-                  <th>Date and time</th>
+                  <th>Date and Time</th>
                   <th>Guests</th>
                   <th>Status</th>
                 </tr>
@@ -331,16 +373,19 @@ function AdminDashboard() {
         <div className="admin-stats">
           <div className="admin-stat-card">
             <span><ShoppingBag size={20} /></span>
-            <p>Total orders</p>
+            <p>Total Orders</p>
             <h3>{orders.length}</h3>
             <small>Including sample orders</small>
           </div>
 
           <div className="admin-stat-card">
             <span><TrendingUp size={20} /></span>
-            <p>Order revenue</p>
+            <p>Order Revenue</p>
             <h3>
-              ₹{orders.reduce((total, order) => total + order.amount, 0)}
+              ₹{orders.reduce(
+                (total, order) => total + order.amount,
+                0
+              )}
             </h3>
             <small>Based on displayed orders</small>
           </div>
@@ -363,12 +408,12 @@ function AdminDashboard() {
         <div className="admin-panel">
           <div className="panel-heading">
             <div>
-              <h2>Recent orders</h2>
+              <h2>Recent Orders</h2>
               <p>Latest café activity.</p>
             </div>
 
             <button onClick={() => setActivePage("Orders")}>
-              View all orders
+              View All Orders
             </button>
           </div>
 
@@ -396,7 +441,11 @@ function AdminDashboard() {
 
   return (
     <div className="admin-layout">
-      <aside className={`admin-sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
+      <aside
+        className={`admin-sidebar ${
+          sidebarOpen ? "sidebar-open" : ""
+        }`}
+      >
         <a className="admin-brand" href="/">
           <span className="admin-brand-icon">D</span>
           Digi<span>Serve</span>
@@ -411,7 +460,9 @@ function AdminDashboard() {
             return (
               <button
                 key={item.name}
-                className={activePage === item.name ? "active" : ""}
+                className={
+                  activePage === item.name ? "active" : ""
+                }
                 onClick={() => {
                   setActivePage(item.name);
                   setSidebarOpen(false);
@@ -460,7 +511,7 @@ function AdminDashboard() {
 
             <div className="admin-date">
               <Clock size={16} />
-              Demo workspace
+              Demo Workspace
             </div>
           </div>
 

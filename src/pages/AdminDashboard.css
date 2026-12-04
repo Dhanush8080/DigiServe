@@ -408,6 +408,41 @@
   }
 }
 
+.order-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.order-actions button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 8px;
+  background: #1f2937;
+  color: white;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.order-actions button:hover {
+  background: #374151;
+}
+
+@media (max-width: 700px) {
+  .order-actions {
+    width: 100%;
+  }
+
+  .order-actions .admin-search {
+    width: 100%;
+  }
+}
+
+
 @media (max-width: 380px) {
   .admin-stats {
     grid-template-columns: 1fr;
