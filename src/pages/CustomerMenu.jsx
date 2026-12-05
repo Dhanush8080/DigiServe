@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   ShoppingCart,
@@ -11,6 +10,7 @@ import {
   CheckCircle2,
   CalendarDays
 } from "lucide-react";
+import { Turnstile } from "@marsidev/react-turnstile";
 import { supabase } from "../lib/supabaseClient";
 import "./CustomerMenu.css";
 
@@ -24,6 +24,7 @@ function getLocalDate() {
 }
 
 const BUSINESS_ID = import.meta.env.VITE_DIGISERVE_BUSINESS_ID;
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY;
 
 function mapDatabaseMenuItem(item) {
   return {
@@ -53,6 +54,8 @@ function CustomerMenu() {
   const [orderNumber, setOrderNumber] = useState("");
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [orderError, setOrderError] = useState("");
+  const [orderCaptchaToken, setOrderCaptchaToken] = useState(null);
+  const [orderCaptchaKey, setOrderCaptchaKey] = useState(0);
 
   const [showBooking, setShowBooking] = useState(false);
   const [bookingForm, setBookingForm] = useState({
@@ -67,6 +70,8 @@ function CustomerMenu() {
   const [bookingNumber, setBookingNumber] = useState("");
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState("");
+  const [bookingCaptchaToken, setBookingCaptchaToken] = useState(null);
+  const [bookingCaptchaKey, setBookingCaptchaKey] = useState(0);
 
   useEffect(() => {
     loadMenu();
@@ -188,197 +193,200 @@ function CustomerMenu() {
     );
   }
 
-  async function placeOrder(event) {
-    event.preventDefault();
+ 
+async function placeOrder(event) {
+  event.preventDefault();
 
-    if (cart.length === 0 || orderSubmitting) {
-      return;
-    }
-
-    if (!BUSINESS_ID) {
-      setOrderError(
-        "Business ID is missing. Please contact the café."
-      );
-      return;
-    }
-
-    setOrderSubmitting(true);
-    setOrderError("");
-
-    try {
-      const { data, error } = await supabase.rpc(
-        "submit_customer_order",
-        {
-          p_business_id: BUSINESS_ID,
-          p_customer_name: customer.name.trim(),
-          p_phone: customer.phone.trim(),
-          p_items: cart.map((item) => ({
-            menu_item_id: item.id,
-            quantity: item.quantity
-          }))
-        }
-      );
-
-      if (error) {
-        throw error;
-      }
-
-      if (!data?.order_id) {
-        throw new Error(
-          "Order confirmation ID was not returned."
-        );
-      }
-
-      const newOrderNumber = `DC-${data.order_id
-        .slice(-6)
-        .toUpperCase()}`;
-
-      setOrderNumber(newOrderNumber);
-      setOrderPlaced(true);
-      setCart([]);
-      setCustomer({
-        name: "",
-        phone: ""
-      });
-      setShowCart(false);
-    } catch (error) {
-      console.error("Unable to submit order:", error);
-
-      setOrderError(
-        error.message ||
-          "Unable to submit your order. Please try again."
-      );
-    } finally {
-      setOrderSubmitting(false);
-    }
+  if (cart.length === 0 || orderSubmitting) {
+    return;
   }
 
-  async function submitBooking(event) {
-    event.preventDefault();
-
-    if (bookingSubmitting) return;
-
-    if (!BUSINESS_ID) {
-      setBookingError(
-        "Business ID is missing. Please contact the café."
-      );
-      return;
-    }
-
-    if (
-      bookingForm.name.trim().length < 2 ||
-      !/^[0-9]{10}$/.test(bookingForm.phone.trim()) ||
-      !bookingForm.date ||
-      !bookingForm.time ||
-      Number(bookingForm.guests) < 1 ||
-      Number(bookingForm.guests) > 20
-    ) {
-      setBookingError("Please check your booking details.");
-      return;
-    }
-
-    if (bookingForm.date < getLocalDate()) {
-      setBookingError("Please select today or a future date.");
-      return;
-    }
-
-    setBookingSubmitting(true);
-    setBookingError("");
-
-    try {
-      const { data, error } = await supabase.rpc(
-        "submit_customer_booking",
-        {
-          p_business_id: BUSINESS_ID,
-          p_customer_name: bookingForm.name.trim(),
-          p_phone: bookingForm.phone.trim(),
-          p_booking_date: bookingForm.date,
-          p_booking_time: bookingForm.time,
-          p_guests: Number(bookingForm.guests)
-        }
-      );
-
-      if (error) {
-        throw error;
-      }
-
-      if (!data?.booking_id) {
-        throw new Error(
-          "Booking confirmation ID was not returned."
-        );
-      }
-
-      const newBookingNumber = `BK-${data.booking_id
-        .slice(-6)
-        .toUpperCase()}`;
-
-      setBookingNumber(newBookingNumber);
-      setBookingPlaced(true);
-      setShowBooking(false);
-
-      setBookingForm({
-        name: "",
-        phone: "",
-        date: "",
-        time: "",
-        guests: "2"
-      });
-    } catch (error) {
-      console.error("Unable to submit booking:", error);
-
-      setBookingError(
-        error.message ||
-          "Unable to submit your booking. Please try again."
-      );
-    } finally {
-      setBookingSubmitting(false);
-    }
-  }
-
-  if (orderPlaced) {
-    return (
-      <div className="customer-page">
-        <div className="order-success">
-          <CheckCircle2 size={58} />
-          <h1>Order placed!</h1>
-          <p>Your demo order has been recorded.</p>
-
-          <div className="confirmation-number">
-            Order number: <strong>{orderNumber}</strong>
-          </div>
-
-          <button onClick={() => setOrderPlaced(false)}>
-            Back to menu
-          </button>
-        </div>
-      </div>
+  if (!BUSINESS_ID) {
+    setOrderError(
+      "Business ID is missing. Please contact the café."
     );
+    return;
   }
 
-  if (bookingPlaced) {
-    return (
-      <div className="customer-page">
-        <div className="order-success">
-          <CheckCircle2 size={58} />
-          <h1>Booking request submitted!</h1>
-          <p>
-            Your table reservation request is waiting for
-            confirmation.
-          </p>
+  if (!orderCaptchaToken) {
+    setOrderError("Please complete the CAPTCHA verification.");
+    return;
+  }
 
-          <div className="confirmation-number">
-            Booking ID: <strong>{bookingNumber}</strong>
-          </div>
+  setOrderSubmitting(true);
+  setOrderError("");
 
-          <p>Contact the café to confirm your reservation.</p>
-
-          <button onClick={() => setBookingPlaced(false)}>
-            Back to menu
-          </button>
-        </div>
-      </div>
+  try {
+    const { data, error } = await supabase.functions.invoke(
+      "submit-customer-request",
+      {
+        body: {
+          action: "order",
+          captchaToken: orderCaptchaToken,
+          payload: {
+            business_id: BUSINESS_ID,
+            customer_name: customer.name.trim(),
+            phone: customer.phone.trim(),
+            items: cart.map((item) => ({
+              menu_item_id: item.id,
+              quantity: item.quantity
+            }))
+          }
+        }
+      }
     );
+
+    if (error) {
+      throw error;
+    }
+
+    if (!data?.success || !data?.data?.order_id) {
+      throw new Error(
+        data?.error || "Order confirmation ID was not returned."
+      );
+    }
+
+    const newOrderNumber = `DC-${data.data.order_id
+      .slice(-6)
+      .toUpperCase()}`;
+
+    setOrderNumber(newOrderNumber);
+    setOrderPlaced(true);
+    setCart([]);
+
+    setCustomer({
+      name: "",
+      phone: ""
+    });
+
+    setShowCart(false);
+
+  } catch (error) {
+    console.error("Unable to submit order:", error);
+
+    setOrderError(
+      error.message ||
+      "Unable to submit your order. Please try again."
+    );
+  } finally {
+    setOrderSubmitting(false);
+    setOrderCaptchaToken(null);
+    setOrderCaptchaKey((key) => key + 1);
   }
+}
+
+
+ 
+async function submitBooking(event) {
+  event.preventDefault();
+
+  if (bookingSubmitting) return;
+
+  if (!BUSINESS_ID) {
+    setBookingError(
+      "Business ID is missing. Please contact the café."
+    );
+    return;
+  }
+
+  if (
+    bookingForm.name.trim().length < 2 ||
+    !/^[0-9]{10}$/.test(bookingForm.phone.trim()) ||
+    !bookingForm.date ||
+    !bookingForm.time ||
+    Number(bookingForm.guests) < 1 ||
+    Number(bookingForm.guests) > 20
+  ) {
+    setBookingError("Please check your booking details.");
+    return;
+  }
+
+  if (bookingForm.date < getLocalDate()) {
+    setBookingError("Please select today or a future date.");
+    return;
+  }
+
+  if (!bookingCaptchaToken) {
+    setBookingError("Please complete the CAPTCHA verification.");
+    return;
+  }
+
+  setBookingSubmitting(true);
+  setBookingError("");
+
+  try {
+    const { data, error } = await supabase.functions.invoke(
+      "submit-customer-request",
+      {
+        body: {
+          action: "booking",
+          captchaToken: bookingCaptchaToken,
+          payload: {
+            business_id: BUSINESS_ID,
+            customer_name: bookingForm.name.trim(),
+            phone: bookingForm.phone.trim(),
+            booking_date: bookingForm.date,
+            booking_time: bookingForm.time,
+            guests: Number(bookingForm.guests)
+          }
+        }
+      }
+    );
+
+    if (error) {
+      throw error;
+    }
+
+    if (!data?.success || !data?.data?.booking_id) {
+      throw new Error(
+        data?.error || "Booking confirmation ID was not returned."
+      );
+    }
+
+    const newBookingNumber = `BK-${data.data.booking_id
+      .slice(-6)
+      .toUpperCase()}`;
+
+    setBookingNumber(newBookingNumber);
+    setBookingPlaced(true);
+    setShowBooking(false);
+
+    setBookingForm({
+      name: "",
+      phone: "",
+      date: "",
+      time: "",
+      guests: "2"
+    });
+
+  } catch (error) {
+    console.error("Booking submission error:", error);
+
+    let errorMessage = error.message;
+
+    if (error.context) {
+      const details = await error.context
+        .clone()
+        .json()
+        .catch(() => null);
+
+      console.error("Edge Function response:", details);
+
+      if (details?.error) {
+        errorMessage = details.error;
+      }
+    }
+
+    setBookingError(
+      errorMessage || "Unable to submit your booking."
+    );
+  } finally {
+    setBookingSubmitting(false);
+    setBookingCaptchaToken(null);
+    setBookingCaptchaKey((key) => key + 1);
+  }
+}
+
 
   return (
     <div className="customer-page">
@@ -662,6 +670,20 @@ function CustomerMenu() {
                       required
                     />
 
+                    {TURNSTILE_SITE_KEY ? (
+                      <Turnstile
+                        key={orderCaptchaKey}
+                        siteKey={TURNSTILE_SITE_KEY}
+                        onSuccess={setOrderCaptchaToken}
+                        onExpire={() => setOrderCaptchaToken(null)}
+                        onError={() => setOrderCaptchaToken(null)}
+                      />
+                    ) : (
+                      <p className="checkout-error">
+                        CAPTCHA configuration is missing.
+                      </p>
+                    )}
+
                     {orderError && (
                       <p className="checkout-error">
                         {orderError}
@@ -672,7 +694,9 @@ function CustomerMenu() {
                       type="submit"
                       className="place-order-button"
                       disabled={
-                        orderSubmitting || cart.length === 0
+                        orderSubmitting ||
+                        cart.length === 0 ||
+                        !orderCaptchaToken
                       }
                     >
                       {orderSubmitting
@@ -809,6 +833,20 @@ function CustomerMenu() {
                   />
                 </label>
 
+                {TURNSTILE_SITE_KEY ? (
+                  <Turnstile
+                    key={bookingCaptchaKey}
+                    siteKey={TURNSTILE_SITE_KEY}
+                    onSuccess={setBookingCaptchaToken}
+                    onExpire={() => setBookingCaptchaToken(null)}
+                    onError={() => setBookingCaptchaToken(null)}
+                  />
+                ) : (
+                  <p className="checkout-error">
+                    CAPTCHA configuration is missing.
+                  </p>
+                )}
+
                 {bookingError && (
                   <p className="checkout-error">
                     {bookingError}
@@ -818,7 +856,9 @@ function CustomerMenu() {
                 <button
                   type="submit"
                   className="booking-submit-button"
-                  disabled={bookingSubmitting}
+                  disabled={
+                    bookingSubmitting || !bookingCaptchaToken
+                  }
                 >
                   {bookingSubmitting
                     ? "Submitting booking..."

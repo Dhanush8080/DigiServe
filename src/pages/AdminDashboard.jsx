@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
@@ -121,6 +120,7 @@ function getCustomerRecords(orders) {
   orders.forEach((order) => {
     const name = order.customer || "Customer";
     const phone = order.phone || "Not provided";
+
     const key =
       phone !== "Not provided"
         ? phone
@@ -194,10 +194,80 @@ function AdminDashboard() {
   const [reportStartDate, setReportStartDate] = useState("");
   const [reportEndDate, setReportEndDate] = useState("");
 
+  // Notification state
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+
   useEffect(() => {
     loadMenuItems();
     loadOrders();
     loadBookings();
+  }, []);
+
+  // Supabase Realtime order notifications
+  useEffect(() => {
+    if (!BUSINESS_ID) return;
+
+    console.log("DigiServe Realtime effect started");
+
+    const channel = supabase
+      .channel(`orders-${BUSINESS_ID}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "orders",
+          filter: `business_id=eq.${BUSINESS_ID}`
+        },
+        (payload) => {
+          console.log("NEW ORDER EVENT RECEIVED:", payload);
+
+          const newOrder = payload.new;
+
+          if (!newOrder?.id) return;
+
+          const notification = {
+            id: newOrder.id,
+            orderId: `DC-${newOrder.id.slice(-6).toUpperCase()}`,
+            customer: newOrder.customer_name || "New customer",
+            amount: Number(newOrder.total_amount) || 0,
+            createdAt: newOrder.created_at,
+            read: false
+          };
+
+          console.log("NOTIFICATION CREATED:", notification);
+
+          setNotifications((current) => {
+            if (current.some((item) => item.id === notification.id)) {
+              return current;
+            }
+
+            return [notification, ...current].slice(0, 30);
+          });
+
+          loadOrders();
+        }
+      )
+      .subscribe((status, error) => {
+        console.log("Realtime status:", status);
+
+        if (error) {
+          console.error("Realtime error:", error);
+        }
+
+        if (status === "CHANNEL_ERROR") {
+          console.error("Supabase Realtime channel error.");
+        }
+
+        if (status === "TIMED_OUT") {
+          console.error("Supabase Realtime connection timed out.");
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   async function loadMenuItems() {
@@ -355,11 +425,78 @@ function AdminDashboard() {
     setBookingsLoading(false);
   }
 
+  // Notification actions
+  const unreadNotificationCount = notifications.filter(
+    (notification) => !notification.read
+  ).length;
+
+  function markAllNotificationsRead() {
+    setNotifications((current) =>
+      current.map((notification) => ({
+        ...notification,
+        read: true
+      }))
+    );
+  }
+
+  function openNotification(notification) {
+    setNotifications((current) =>
+      current.map((item) =>
+        item.id === notification.id
+          ? { ...item, read: true }
+          : item
+      )
+    );
+
+    setNotificationsOpen(false);
+    setActivePage("Orders");
+    setOrderStatusFilter("All");
+    setSearchTerm(notification.orderId);
+  }
+
   const realCustomerOrders = orders.filter(
     (order) => order.source !== "sample"
   );
 
   const customerRecords = getCustomerRecords(realCustomerOrders);
+
+  // Today's sales summary
+  const today = new Date();
+
+  const todayKey = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0")
+  ].join("-");
+
+  const todaysOrders = realCustomerOrders.filter((order) => {
+    const date = new Date(order.createdAt);
+
+    if (Number.isNaN(date.getTime())) return false;
+
+    const orderDate = [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0")
+    ].join("-");
+
+    return orderDate === todayKey;
+  });
+
+  const todaysCompletedOrders = todaysOrders.filter(
+    (order) => order.status === "Completed"
+  );
+
+  const todaysPendingOrders = todaysOrders.filter(
+    (order) =>
+      order.status === "New" ||
+      order.status === "Preparing"
+  );
+
+  const todaysSales = todaysCompletedOrders.reduce(
+    (total, order) => total + Number(order.amount || 0),
+    0
+  );
 
   const reportOrders = realCustomerOrders.filter((order) => {
     const orderDate = new Date(order.createdAt);
@@ -1621,6 +1758,47 @@ function AdminDashboard() {
 
     return (
       <>
+        {/* Today's sales summary */}
+        <div className="admin-panel daily-sales-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Today's Sales Summary</h2>
+              <p>
+                {today.toLocaleDateString("en-IN", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric"
+                })}
+              </p>
+            </div>
+
+            <TrendingUp size={23} />
+          </div>
+
+          <div className="daily-sales-grid">
+            <div className="daily-sales-card">
+              <span>Completed Sales</span>
+              <h3>₹{todaysSales.toLocaleString("en-IN")}</h3>
+            </div>
+
+            <div className="daily-sales-card">
+              <span>Total Orders</span>
+              <h3>{todaysOrders.length}</h3>
+            </div>
+
+            <div className="daily-sales-card">
+              <span>Completed Orders</span>
+              <h3>{todaysCompletedOrders.length}</h3>
+            </div>
+
+            <div className="daily-sales-card">
+              <span>Pending Orders</span>
+              <h3>{todaysPendingOrders.length}</h3>
+            </div>
+          </div>
+        </div>
+
         <div className="admin-stats">
           <div className="admin-stat-card">
             <span><ShoppingBag size={20} /></span>
@@ -1803,7 +1981,87 @@ function AdminDashboard() {
           </div>
 
           <div className="admin-profile">
-            <Bell size={19} />
+            {/* Notification bell */}
+            <div className="notification-wrapper">
+              <button
+                type="button"
+                className="notification-button"
+                onClick={() =>
+                  setNotificationsOpen((current) => !current)
+                }
+                aria-label="Open notifications"
+                aria-expanded={notificationsOpen}
+              >
+                <Bell size={20} />
+
+                {unreadNotificationCount > 0 && (
+                  <span className="notification-count">
+                    {unreadNotificationCount > 99
+                      ? "99+"
+                      : unreadNotificationCount}
+                  </span>
+                )}
+              </button>
+
+              {notificationsOpen && (
+                <div className="notification-dropdown">
+                  <div className="notification-heading">
+                    <div>
+                      <h3>Notifications</h3>
+                      <span>
+                        {unreadNotificationCount} unread
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={markAllNotificationsRead}
+                    >
+                      Mark all read
+                    </button>
+                  </div>
+
+                  {notifications.length === 0 ? (
+                    <p className="notification-empty">
+                      No new order notifications.
+                    </p>
+                  ) : (
+                    <div className="notification-list">
+                      {notifications.map((notification) => (
+                        <button
+                          type="button"
+                          key={notification.id}
+                          className={`notification-item ${
+                            notification.read ? "read" : "unread"
+                          }`}
+                          onClick={() =>
+                            openNotification(notification)
+                          }
+                        >
+                          <div>
+                            <strong>New order received</strong>
+
+                            <p>
+                              {notification.customer} placed an order.
+                            </p>
+
+                            <span>
+                              {notification.orderId} · ₹
+                              {notification.amount.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+
+                          {!notification.read && (
+                            <span className="notification-dot" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <span>DC</span>
           </div>
         </header>
