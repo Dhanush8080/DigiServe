@@ -1,6 +1,5 @@
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminLogin from "./pages/AdminLogin";
-import SupabaseTest from "./pages/SupabaseTest";
 import CustomerMenu from "./pages/CustomerMenu";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -438,7 +437,6 @@ function App() {
   }
 />
         <Route path="/menu" element={<CustomerMenu />} />
-        <Route path="/supabase-test" element={<SupabaseTest />} />
         <Route path="/login" element={<AdminLogin />} />
       </Routes>
     </BrowserRouter>
