@@ -1,3 +1,4 @@
+import { LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
@@ -159,6 +160,16 @@ const navigation = [
 ];
 
 function AdminDashboard() {
+  const handleLogout = async () => {
+  const { error } = await supabase.auth.signOut();
+
+  if (error) {
+    console.error("Logout failed:", error.message);
+    return;
+  }
+
+  window.location.href = "/login";
+};
   const [activePage, setActivePage] = useState("Overview");
 
   const [orders, setOrders] = useState(initialOrders);
@@ -2063,6 +2074,15 @@ function AdminDashboard() {
             </div>
 
             <span>DC</span>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="logout-button"
+            >
+              <LogOut size={18} />
+              Logout
+            </button>
           </div>
         </header>
 
