@@ -1,3 +1,7 @@
+import SetPassword from "./pages/SetPassword";
+import SuperAdminDashboard from "./pages/SuperAdminDashboard";
+import SuperAdminLogin from "./pages/SuperAdminLogin";
+import SuperAdminProtectedRoute from "./components/SuperAdminProtectedRoute";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminLogin from "./pages/AdminLogin";
 import CustomerMenu from "./pages/CustomerMenu";
@@ -438,6 +442,21 @@ function App() {
 />
         <Route path="/menu" element={<CustomerMenu />} />
         <Route path="/login" element={<AdminLogin />} />
+
+        <Route
+          path="/super-admin/login"
+          element={<SuperAdminLogin />}
+        />
+
+        <Route
+          path="/super-admin"
+          element={
+            <SuperAdminProtectedRoute>
+              <SuperAdminDashboard />
+            </SuperAdminProtectedRoute>
+          }
+        />
+        <Route path="/set-password" element={<SetPassword />} />
       </Routes>
     </BrowserRouter>
   );
