@@ -56,6 +56,7 @@ function CustomerMenu() {
   const [orderError, setOrderError] = useState("");
   const [orderCaptchaToken, setOrderCaptchaToken] = useState(null);
   const [orderCaptchaKey, setOrderCaptchaKey] = useState(0);
+  const [orderIdempotencyKey, setOrderIdempotencyKey] = useState(null);
 
   const [showBooking, setShowBooking] = useState(false);
   const [bookingForm, setBookingForm] = useState({
@@ -72,6 +73,7 @@ function CustomerMenu() {
   const [bookingError, setBookingError] = useState("");
   const [bookingCaptchaToken, setBookingCaptchaToken] = useState(null);
   const [bookingCaptchaKey, setBookingCaptchaKey] = useState(0);
+  const [bookingIdempotencyKey, setBookingIdempotencyKey] = useState(null);
 
   useEffect(() => {
     loadMenu();
@@ -158,6 +160,8 @@ function CustomerMenu() {
   }
 
   function addToCart(item) {
+    setOrderIdempotencyKey(null);
+
     setCart((current) => {
       const existing = current.find(
         (cartItem) => cartItem.id === item.id
@@ -179,6 +183,8 @@ function CustomerMenu() {
   }
 
   function changeQuantity(id, amount) {
+    setOrderIdempotencyKey(null);
+
     setCart((current) =>
       current
         .map((item) =>
@@ -197,14 +203,10 @@ function CustomerMenu() {
 async function placeOrder(event) {
   event.preventDefault();
 
-  if (cart.length === 0 || orderSubmitting) {
-    return;
-  }
+  if (cart.length === 0 || orderSubmitting) return;
 
   if (!BUSINESS_ID) {
-    setOrderError(
-      "Business ID is missing. Please contact the café."
-    );
+    setOrderError("Business ID is missing. Please contact the café.");
     return;
   }
 
@@ -213,6 +215,10 @@ async function placeOrder(event) {
     return;
   }
 
+  // Reuse the key after a failed request.
+  const submissionKey = orderIdempotencyKey || crypto.randomUUID();
+
+  setOrderIdempotencyKey(submissionKey);
   setOrderSubmitting(true);
   setOrderError("");
 
@@ -225,6 +231,7 @@ async function placeOrder(event) {
           captchaToken: orderCaptchaToken,
           payload: {
             business_id: BUSINESS_ID,
+            idempotency_key: submissionKey,
             customer_name: customer.name.trim(),
             phone: customer.phone.trim(),
             items: cart.map((item) => ({
@@ -253,21 +260,27 @@ async function placeOrder(event) {
     setOrderNumber(newOrderNumber);
     setOrderPlaced(true);
     setCart([]);
-
-    setCustomer({
-      name: "",
-      phone: ""
-    });
-
+    setCustomer({ name: "", phone: "" });
     setShowCart(false);
 
-  } catch (error) {
-    console.error("Unable to submit order:", error);
+    // A new order needs a new key.
+    setOrderIdempotencyKey(null);
 
-    setOrderError(
-      error.message ||
-      "Unable to submit your order. Please try again."
-    );
+  } catch (error) {
+    console.error("Order submission error:", error);
+
+    let message = error.message || "Order submission failed.";
+
+    if (error.context instanceof Response) {
+      try {
+        const result = await error.context.clone().json();
+        message = result.error || message;
+      } catch {
+        message = "Unable to read server error response.";
+      }
+    }
+
+    setOrderError(message);
   } finally {
     setOrderSubmitting(false);
     setOrderCaptchaToken(null);
@@ -276,16 +289,13 @@ async function placeOrder(event) {
 }
 
 
- 
 async function submitBooking(event) {
   event.preventDefault();
 
   if (bookingSubmitting) return;
 
   if (!BUSINESS_ID) {
-    setBookingError(
-      "Business ID is missing. Please contact the café."
-    );
+    setBookingError("Business ID is missing. Please contact the café.");
     return;
   }
 
@@ -311,6 +321,11 @@ async function submitBooking(event) {
     return;
   }
 
+  // Reuse the key after a failed request.
+  const submissionKey =
+    bookingIdempotencyKey || crypto.randomUUID();
+
+  setBookingIdempotencyKey(submissionKey);
   setBookingSubmitting(true);
   setBookingError("");
 
@@ -323,6 +338,7 @@ async function submitBooking(event) {
           captchaToken: bookingCaptchaToken,
           payload: {
             business_id: BUSINESS_ID,
+            idempotency_key: submissionKey,
             customer_name: bookingForm.name.trim(),
             phone: bookingForm.phone.trim(),
             booking_date: bookingForm.date,
@@ -359,27 +375,24 @@ async function submitBooking(event) {
       guests: "2"
     });
 
+    // A new booking needs a new key.
+    setBookingIdempotencyKey(null);
+
   } catch (error) {
     console.error("Booking submission error:", error);
 
-    let errorMessage = error.message;
+    let message = error.message || "Booking submission failed.";
 
-    if (error.context) {
-      const details = await error.context
-        .clone()
-        .json()
-        .catch(() => null);
-
-      console.error("Edge Function response:", details);
-
-      if (details?.error) {
-        errorMessage = details.error;
+    if (error.context instanceof Response) {
+      try {
+        const result = await error.context.clone().json();
+        message = result.error || message;
+      } catch {
+        message = "Unable to read server error response.";
       }
     }
 
-    setBookingError(
-      errorMessage || "Unable to submit your booking."
-    );
+    setBookingError(message);
   } finally {
     setBookingSubmitting(false);
     setBookingCaptchaToken(null);
@@ -644,12 +657,13 @@ async function submitBooking(event) {
                       type="text"
                       placeholder="Your name"
                       value={customer.name}
-                      onChange={(event) =>
+                      onChange={(event) => {
                         setCustomer({
                           ...customer,
                           name: event.target.value
-                        })
-                      }
+                        });
+                        setOrderIdempotencyKey(null);
+                      }}
                       minLength={2}
                       maxLength={100}
                       required
@@ -659,12 +673,13 @@ async function submitBooking(event) {
                       type="tel"
                       placeholder="10-digit phone number"
                       value={customer.phone}
-                      onChange={(event) =>
+                      onChange={(event) => {
                         setCustomer({
                           ...customer,
                           phone: event.target.value
-                        })
-                      }
+                        });
+                        setOrderIdempotencyKey(null);
+                      }}
                       pattern="[0-9]{10}"
                       maxLength="10"
                       required
@@ -674,6 +689,9 @@ async function submitBooking(event) {
                       <Turnstile
                         key={orderCaptchaKey}
                         siteKey={TURNSTILE_SITE_KEY}
+                        options={{
+                          action: "order",
+                        }}
                         onSuccess={setOrderCaptchaToken}
                         onExpire={() => setOrderCaptchaToken(null)}
                         onError={() => setOrderCaptchaToken(null)}
@@ -753,12 +771,13 @@ async function submitBooking(event) {
                     type="text"
                     placeholder="Enter your name"
                     value={bookingForm.name}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setBookingForm({
                         ...bookingForm,
                         name: event.target.value
-                      })
-                    }
+                      });
+                      setBookingIdempotencyKey(null);
+                    }}
                     minLength={2}
                     maxLength={100}
                     required
@@ -771,12 +790,13 @@ async function submitBooking(event) {
                     type="tel"
                     placeholder="10-digit phone number"
                     value={bookingForm.phone}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setBookingForm({
                         ...bookingForm,
                         phone: event.target.value
-                      })
-                    }
+                      });
+                      setBookingIdempotencyKey(null);
+                    }}
                     pattern="[0-9]{10}"
                     maxLength="10"
                     required
@@ -790,12 +810,13 @@ async function submitBooking(event) {
                       type="date"
                       min={getLocalDate()}
                       value={bookingForm.date}
-                      onChange={(event) =>
+                      onChange={(event) => {
                         setBookingForm({
                           ...bookingForm,
                           date: event.target.value
-                        })
-                      }
+                        });
+                        setBookingIdempotencyKey(null);
+                      }}
                       required
                     />
                   </label>
@@ -805,12 +826,13 @@ async function submitBooking(event) {
                     <input
                       type="time"
                       value={bookingForm.time}
-                      onChange={(event) =>
+                      onChange={(event) => {
                         setBookingForm({
                           ...bookingForm,
                           time: event.target.value
-                        })
-                      }
+                        });
+                        setBookingIdempotencyKey(null);
+                      }}
                       required
                     />
                   </label>
@@ -823,12 +845,13 @@ async function submitBooking(event) {
                     min="1"
                     max="20"
                     value={bookingForm.guests}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setBookingForm({
                         ...bookingForm,
                         guests: event.target.value
-                      })
-                    }
+                      });
+                      setBookingIdempotencyKey(null);
+                    }}
                     required
                   />
                 </label>
@@ -837,6 +860,9 @@ async function submitBooking(event) {
                   <Turnstile
                     key={bookingCaptchaKey}
                     siteKey={TURNSTILE_SITE_KEY}
+                    options={{
+                      action: "booking",
+                    }}
                     onSuccess={setBookingCaptchaToken}
                     onExpire={() => setBookingCaptchaToken(null)}
                     onError={() => setBookingCaptchaToken(null)}
